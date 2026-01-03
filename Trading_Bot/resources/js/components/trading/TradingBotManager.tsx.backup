@@ -1,0 +1,777 @@
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useNotifications } from '@/contexts/notification-context';
+import { useTradingApi } from '@/hooks/use-trading-api';
+import { Play, Plus, Square } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+
+interface TradingAccount {
+    id: number;
+    tms_username: string;
+    account_name: string;
+    is_active: boolean;
+    is_verified: boolean;
+    created_at: string;
+    bot_sessions?: BotSession[];
+}
+
+interface BotSession {
+    id: number;
+    session_id: string;
+    status: string;
+    is_logged_in: boolean;
+    current_symbol?: string;
+    started_at?: string;
+    last_activity?: string;
+}
+
+interface TradeOrder {
+    id: number;
+    symbol: string;
+    action: string;
+    quantity: number;
+    price?: number;
+    status: string;
+    created_at: string;
+}
+
+export default function TradingBotManager() {
+    const [accounts, setAccounts] = useState<TradingAccount[]>([]);
+    const [sessions, setSessions] = useState<BotSession[]>([]);
+    const [orders, setOrders] = useState<TradeOrder[]>([]);
+    const [loading, setLoading] = useState(false);
+    const [serviceStatus, setServiceStatus] = useState<{
+        running: boolean;
+        status: string;
+    } | null>(null);
+
+    // Notification system
+    const { showSuccess, showError, showInfo } = useNotifications();
+
+    // API hooks with notification integration
+    const {
+        getTradingAccounts,
+        createTradingAccount: apiCreateAccount,
+        getBotSessions,
+        createBotSession: apiCreateSession,
+        getTradeOrders,
+        getServiceStatus,
+        controlBot,
+        executeTrade,
+        deleteSession
+    } = useTradingApi();
+
+    // Form states
+    const [showAccountForm, setShowAccountForm] = useState(false);
+    const [showSessionForm, setShowSessionForm] = useState(false);
+    const [accountForm, setAccountForm] = useState({
+        tms_username: '',
+        tms_password: '',
+        account_name: '',
+    });
+
+    const [sessionForm, setSessionForm] = useState({
+        trading_account_id: '',
+        auto_trade: false,
+    });
+
+    const [showTradeForm, setShowTradeForm] = useState<number | null>(null);
+    const [tradeForm, setTradeForm] = useState({
+        action: 'buy',
+        symbol: '',
+        quantity: 1,
+    });
+
+    // Load data on component mount
+    useEffect(() => {
+        loadData();
+        checkServiceStatus();
+    }, []);
+
+    const checkServiceStatus = async () => {
+        try {
+            const data = await getServiceStatus();
+            if (data) {
+                setServiceStatus({
+                    running: data.service_running,
+                    status: data.status,
+                });
+            }
+        } catch (err) {
+            console.error('Failed to check service status:', err);
+        }
+    };
+
+    const loadData = async () => {
+        setLoading(true);
+        try {
+            const [accountsData, sessionsData, ordersData] = await Promise.all([
+                getTradingAccounts(),
+                getBotSessions(),
+                getTradeOrders(),
+            ]);
+
+            if (accountsData?.accounts) setAccounts(accountsData.accounts);
+            if (sessionsData?.sessions) setSessions(sessionsData.sessions);
+            if (ordersData?.orders?.data) setOrders(ordersData.orders.data);
+        } catch (err) {
+            showError('Failed to load data', 'Please refresh the page and try again');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleCreateAccount = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setLoading(true);
+        try {
+            const result = await apiCreateAccount(accountForm);
+            if (result) {
+                setAccountForm({ tms_username: '', tms_password: '', account_name: '' });
+                setShowAccountForm(false);
+                loadData(); // Refresh the accounts list
+            }
+        } catch (err) {
+            showError('Account Creation Failed', 'Please check your details and try again');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleCreateSession = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setLoading(true);
+        try {
+            const result = await apiCreateSession(sessionForm);
+            if (result) {
+                setSessionForm({ trading_account_id: '', auto_trade: false });
+                setShowSessionForm(false);
+                loadData(); // Refresh the sessions list
+            }
+        } catch (err) {
+            showError('Session Creation Failed', 'Please try again');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleControlBot = async (sessionId: string, action: string) => {
+        try {
+            await controlBot(sessionId, action);
+            loadData(); // Refresh data to show updated status
+        } catch (err) {
+            showError(`Failed to ${action} bot`, 'Please try again');
+        }
+    };
+
+    const handleExecuteTrade = async (sessionId: string) => {
+        try {
+            const result = await executeTrade(sessionId, tradeForm);
+            if (result) {
+                setTradeForm({ action: 'buy', symbol: '', quantity: 1 });
+                setShowTradeForm(null);
+                loadData(); // Refresh orders list
+            }
+        } catch (err) {
+            showError('Trade Execution Failed', 'Please check your trade details and try again');
+        }
+    };
+
+    const handleDeleteSession = async (sessionId: string) => {
+        if (confirm('Are you sure you want to delete this session?')) {
+            try {
+                await deleteSession(sessionId);
+                loadData(); // Refresh the sessions list
+            } catch (err) {
+                showError('Failed to delete session', 'Please try again');
+            }
+        }
+    };
+
+    // Demo notification functions for testing
+    const testNotifications = () => {
+        showSuccess('Success!', 'This is a success notification');
+        setTimeout(() => showInfo('Info', 'This is an info notification'), 1000);
+        setTimeout(() => showError('Error!', 'This is an error notification'), 2000);
+    };
+                    'X-CSRF-TOKEN':
+                        document
+                            .querySelector('meta[name="csrf-token"]')
+                            ?.getAttribute('content') || '',
+                },
+                body: JSON.stringify(newAccount),
+            });
+
+            const data = await response.json();
+            if (data.success) {
+                setSuccess('Trading account created successfully');
+                setNewAccount({
+                    tms_username: '',
+                    tms_password: '',
+                    account_name: '',
+                });
+                setShowCreateAccount(false);
+                loadData();
+            } else {
+                setError(data.error || 'Failed to create account');
+            }
+        } catch (err) {
+            setError('Failed to create account');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const createSession = async (accountId: number) => {
+        setLoading(true);
+        try {
+            const response = await fetch('/api/trading/sessions', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN':
+                        document
+                            .querySelector('meta[name="csrf-token"]')
+                            ?.getAttribute('content') || '',
+                },
+                body: JSON.stringify({ trading_account_id: accountId }),
+            });
+
+            const data = await response.json();
+            if (data.success) {
+                setSuccess('Bot session created successfully');
+                loadData();
+            } else {
+                setError(data.error || 'Failed to create session');
+            }
+        } catch (err) {
+            setError('Failed to create session');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const controlBot = async (sessionId: number, action: string) => {
+        setLoading(true);
+        try {
+            const response = await fetch(
+                `/api/trading/sessions/${sessionId}/control`,
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN':
+                            document
+                                .querySelector('meta[name="csrf-token"]')
+                                ?.getAttribute('content') || '',
+                    },
+                    body: JSON.stringify({ action }),
+                },
+            );
+
+            const data = await response.json();
+            if (data.success) {
+                setSuccess(`Bot ${action} successful`);
+                loadData();
+            } else {
+                setError(data.error || `Failed to ${action} bot`);
+            }
+        } catch (err) {
+            setError(`Failed to ${action} bot`);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const executeTrade = async (sessionId: number) => {
+        if (!tradeForm.symbol || !tradeForm.quantity) {
+            setError('Please fill in all trade fields');
+            return;
+        }
+
+        setLoading(true);
+        try {
+            const response = await fetch(
+                `/api/trading/sessions/${sessionId}/trade`,
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN':
+                            document
+                                .querySelector('meta[name="csrf-token"]')
+                                ?.getAttribute('content') || '',
+                    },
+                    body: JSON.stringify(tradeForm),
+                },
+            );
+
+            const data = await response.json();
+            if (data.success) {
+                setSuccess('Trade executed successfully');
+                setTradeForm({ action: 'buy', symbol: '', quantity: 1 });
+                setShowTradeForm(null);
+                loadData();
+            } else {
+                setError(data.error || 'Failed to execute trade');
+            }
+        } catch (err) {
+            setError('Failed to execute trade');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const getStatusBadge = (status: string) => {
+        const colors = {
+            active: 'bg-green-500',
+            starting: 'bg-yellow-500',
+            stopped: 'bg-gray-500',
+            error: 'bg-red-500',
+        };
+        return (
+            <Badge
+                className={
+                    colors[status as keyof typeof colors] || 'bg-gray-500'
+                }
+            >
+                {status}
+            </Badge>
+        );
+    };
+
+    return (
+        <div className="space-y-6 p-6">
+            {/* Service Status */}
+            <Card>
+                <CardHeader>
+                    <CardTitle>FastAPI Service Status</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    {serviceStatus && (
+                        <div className="flex items-center space-x-2">
+                            <div
+                                className={`h-3 w-3 rounded-full ${serviceStatus.running ? 'bg-green-500' : 'bg-red-500'}`}
+                            ></div>
+                            <span className="capitalize">
+                                {serviceStatus.status}
+                            </span>
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+
+            {/* Alerts */}
+            {error && (
+                <Alert className="border-red-500">
+                    <AlertDescription>{error}</AlertDescription>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setError(null)}
+                    >
+                        ×
+                    </Button>
+                </Alert>
+            )}
+            {success && (
+                <Alert className="border-green-500">
+                    <AlertDescription>{success}</AlertDescription>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setSuccess(null)}
+                    >
+                        ×
+                    </Button>
+                </Alert>
+            )}
+
+            {/* Trading Accounts */}
+            <Card>
+                <CardHeader className="flex flex-row items-center justify-between">
+                    <CardTitle>Trading Accounts</CardTitle>
+                    <Button onClick={() => setShowCreateAccount(true)}>
+                        <Plus className="mr-2 h-4 w-4" />
+                        Add Account
+                    </Button>
+                </CardHeader>
+                <CardContent>
+                    {showCreateAccount && (
+                        <form
+                            onSubmit={createTradingAccount}
+                            className="mb-4 rounded border p-4"
+                        >
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                                <div>
+                                    <Label htmlFor="tms_username">
+                                        TMS Username
+                                    </Label>
+                                    <Input
+                                        id="tms_username"
+                                        value={newAccount.tms_username}
+                                        onChange={(e) =>
+                                            setNewAccount({
+                                                ...newAccount,
+                                                tms_username: e.target.value,
+                                            })
+                                        }
+                                        required
+                                    />
+                                </div>
+                                <div>
+                                    <Label htmlFor="tms_password">
+                                        TMS Password
+                                    </Label>
+                                    <Input
+                                        id="tms_password"
+                                        type="password"
+                                        value={newAccount.tms_password}
+                                        onChange={(e) =>
+                                            setNewAccount({
+                                                ...newAccount,
+                                                tms_password: e.target.value,
+                                            })
+                                        }
+                                        required
+                                    />
+                                </div>
+                                <div>
+                                    <Label htmlFor="account_name">
+                                        Account Name (Optional)
+                                    </Label>
+                                    <Input
+                                        id="account_name"
+                                        value={newAccount.account_name}
+                                        onChange={(e) =>
+                                            setNewAccount({
+                                                ...newAccount,
+                                                account_name: e.target.value,
+                                            })
+                                        }
+                                    />
+                                </div>
+                            </div>
+                            <div className="mt-4 flex space-x-2">
+                                <Button type="submit" disabled={loading}>
+                                    Create Account
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setShowCreateAccount(false)}
+                                >
+                                    Cancel
+                                </Button>
+                            </div>
+                        </form>
+                    )}
+
+                    <div className="space-y-4">
+                        {accounts.map((account) => (
+                            <div
+                                key={account.id}
+                                className="rounded border p-4"
+                            >
+                                <div className="flex items-start justify-between">
+                                    <div>
+                                        <h3 className="font-medium">
+                                            {account.account_name ||
+                                                account.tms_username}
+                                        </h3>
+                                        <p className="text-sm text-gray-500">
+                                            Username: {account.tms_username}
+                                        </p>
+                                        <div className="mt-2 flex space-x-2">
+                                            <Badge
+                                                variant={
+                                                    account.is_active
+                                                        ? 'default'
+                                                        : 'secondary'
+                                                }
+                                            >
+                                                {account.is_active
+                                                    ? 'Active'
+                                                    : 'Inactive'}
+                                            </Badge>
+                                            <Badge
+                                                variant={
+                                                    account.is_verified
+                                                        ? 'default'
+                                                        : 'secondary'
+                                                }
+                                            >
+                                                {account.is_verified
+                                                    ? 'Verified'
+                                                    : 'Unverified'}
+                                            </Badge>
+                                        </div>
+                                    </div>
+                                    <div className="flex space-x-2">
+                                        <Button
+                                            size="sm"
+                                            onClick={() =>
+                                                createSession(account.id)
+                                            }
+                                            disabled={
+                                                loading ||
+                                                !!account.bot_sessions?.length
+                                            }
+                                        >
+                                            <Play className="mr-1 h-4 w-4" />
+                                            Start Bot
+                                        </Button>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </CardContent>
+            </Card>
+
+            {/* Active Sessions */}
+            <Card>
+                <CardHeader>
+                    <CardTitle>Bot Sessions</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <div className="space-y-4">
+                        {sessions.map((session) => (
+                            <div
+                                key={session.id}
+                                className="rounded border p-4"
+                            >
+                                <div className="flex items-start justify-between">
+                                    <div>
+                                        <div className="flex items-center space-x-2">
+                                            <h3 className="font-medium">
+                                                Session {session.id}
+                                            </h3>
+                                            {getStatusBadge(session.status)}
+                                        </div>
+                                        <p className="text-sm text-gray-500">
+                                            Symbol:{' '}
+                                            {session.current_symbol ||
+                                                'Not set'}
+                                        </p>
+                                        <p className="text-sm text-gray-500">
+                                            Logged in:{' '}
+                                            {session.is_logged_in
+                                                ? 'Yes'
+                                                : 'No'}
+                                        </p>
+                                        {session.started_at && (
+                                            <p className="text-sm text-gray-500">
+                                                Started:{' '}
+                                                {new Date(
+                                                    session.started_at,
+                                                ).toLocaleString()}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <div className="flex space-x-2">
+                                        {!session.is_logged_in && (
+                                            <Button
+                                                size="sm"
+                                                onClick={() =>
+                                                    controlBot(
+                                                        session.id,
+                                                        'login',
+                                                    )
+                                                }
+                                                disabled={loading}
+                                            >
+                                                Login
+                                            </Button>
+                                        )}
+                                        {session.status === 'active' ? (
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() =>
+                                                    controlBot(
+                                                        session.id,
+                                                        'stop',
+                                                    )
+                                                }
+                                                disabled={loading}
+                                            >
+                                                <Square className="mr-1 h-4 w-4" />
+                                                Stop
+                                            </Button>
+                                        ) : (
+                                            <Button
+                                                size="sm"
+                                                onClick={() =>
+                                                    controlBot(
+                                                        session.id,
+                                                        'start',
+                                                    )
+                                                }
+                                                disabled={
+                                                    loading ||
+                                                    !session.is_logged_in
+                                                }
+                                            >
+                                                <Play className="mr-1 h-4 w-4" />
+                                                Start
+                                            </Button>
+                                        )}
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() =>
+                                                setShowTradeForm(
+                                                    showTradeForm === session.id
+                                                        ? null
+                                                        : session.id,
+                                                )
+                                            }
+                                        >
+                                            Trade
+                                        </Button>
+                                    </div>
+                                </div>
+
+                                {/* Trade Form */}
+                                {showTradeForm === session.id && (
+                                    <div className="mt-4 rounded bg-gray-50 p-4">
+                                        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+                                            <div>
+                                                <Label>Action</Label>
+                                                <select
+                                                    className="w-full rounded border p-2"
+                                                    value={tradeForm.action}
+                                                    onChange={(e) =>
+                                                        setTradeForm({
+                                                            ...tradeForm,
+                                                            action: e.target
+                                                                .value,
+                                                        })
+                                                    }
+                                                >
+                                                    <option value="buy">
+                                                        Buy
+                                                    </option>
+                                                    <option value="sell">
+                                                        Sell
+                                                    </option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <Label>Symbol</Label>
+                                                <Input
+                                                    value={tradeForm.symbol}
+                                                    onChange={(e) =>
+                                                        setTradeForm({
+                                                            ...tradeForm,
+                                                            symbol: e.target.value.toUpperCase(),
+                                                        })
+                                                    }
+                                                    placeholder="e.g., NABIL"
+                                                />
+                                            </div>
+                                            <div>
+                                                <Label>Quantity</Label>
+                                                <Input
+                                                    type="number"
+                                                    min="1"
+                                                    value={tradeForm.quantity}
+                                                    onChange={(e) =>
+                                                        setTradeForm({
+                                                            ...tradeForm,
+                                                            quantity: parseInt(
+                                                                e.target.value,
+                                                            ),
+                                                        })
+                                                    }
+                                                />
+                                            </div>
+                                            <div className="flex items-end">
+                                                <Button
+                                                    onClick={() =>
+                                                        executeTrade(session.id)
+                                                    }
+                                                    disabled={
+                                                        loading ||
+                                                        !session.is_logged_in
+                                                    }
+                                                    className="w-full"
+                                                >
+                                                    Execute Trade
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                </CardContent>
+            </Card>
+
+            {/* Recent Orders */}
+            <Card>
+                <CardHeader>
+                    <CardTitle>Recent Orders</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr className="border-b">
+                                    <th className="p-2 text-left">Symbol</th>
+                                    <th className="p-2 text-left">Action</th>
+                                    <th className="p-2 text-left">Quantity</th>
+                                    <th className="p-2 text-left">Price</th>
+                                    <th className="p-2 text-left">Status</th>
+                                    <th className="p-2 text-left">Date</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {orders.slice(0, 10).map((order) => (
+                                    <tr key={order.id} className="border-b">
+                                        <td className="p-2 font-medium">
+                                            {order.symbol}
+                                        </td>
+                                        <td className="p-2">
+                                            <Badge
+                                                variant={
+                                                    order.action === 'buy'
+                                                        ? 'default'
+                                                        : 'secondary'
+                                                }
+                                            >
+                                                {order.action.toUpperCase()}
+                                            </Badge>
+                                        </td>
+                                        <td className="p-2">
+                                            {order.quantity}
+                                        </td>
+                                        <td className="p-2">
+                                            {order.price
+                                                ? `Rs. ${order.price}`
+                                                : '-'}
+                                        </td>
+                                        <td className="p-2">
+                                            {getStatusBadge(order.status)}
+                                        </td>
+                                        <td className="p-2">
+                                            {new Date(
+                                                order.created_at,
+                                            ).toLocaleDateString()}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </CardContent>
+            </Card>
+        </div>
+    );
+}

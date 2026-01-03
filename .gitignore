@@ -1,0 +1,96 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Credentials and sensitive data
+credentials.py
+config_local.py
+*.env
+.env
+.env.local
+captcha.png
+*.png
+cookies.pkl
+
+# Browser automation
+chromedriver.exe
+geckodriver.exe
+
+# Logs
+*.log
+logs/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Data files
+price_cache.json
+data/
+*.csv
+
+# Exclude entire Order Placer folder (proprietary)
+Order Placer/
+
+# Portfolio assets (keep private)
+portfolio_assets/
+
+# Scripts (keep private)
+scripts/
+
+# === PROPRIETARY FILES - DO NOT SHARE ===
+
+# Scraping logic (keep private)
+FastAPI_Service/scraper.py
+FastAPI_Service/fundamental_scraper.py
+FastAPI_Service/historical_scraper.py
+FastAPI_Service/background_scraper.py
+Order Placer/scraper.py
+
+# TMS integration (keep private)
+FastAPI_Service/tms_api.py
+
+# Trading bot core logic (keep private)
+FastAPI_Service/tradingbot.py
+Order Placer/tradingbot.py
+
+# Gemini AI integration (keep private)
+FastAPI_Service/gemini.py
+Order Placer/gemini.py
+
+# Custom strategies (keep private)
+FastAPI_Service/custom_strategies/
+
+# Rate limiter logic (keep private)
+FastAPI_Service/rate_limiter.py
+
+# Backtesting engine (proprietary)
+FastAPI_Service/backtesting_engine.py
+
+# Stop loss manager (proprietary)
+FastAPI_Service/stop_loss_manager.py
+
+# Config with sensitive paths
+FastAPI_Service/config.py
+
+# Test files
+FastAPI_Service/test_*.py
+
+# Documentation - keep implementation details private
+*.md
+!README.md
+docs/
+examples/
